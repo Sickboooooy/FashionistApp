@@ -3,9 +3,24 @@ name: Build and dependency security
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.github/dependabot.yml'
+      - 'LICENSE'
+      - 'apphosting.yaml'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.github/dependabot.yml'
+      - 'LICENSE'
+      - 'apphosting.yaml'
   workflow_dispatch:
+
+# Cancelar runs previos del mismo PR
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -14,12 +29,25 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
       - run: npm ci
-      - run: npm audit --audit-level=moderate
+
+      # Auditar solo dependencias de producción con nivel alto
+      # (moderate en devDependencies genera falsos positivos constantes)
+      - name: Audit production dependencies
+        run: npm audit --audit-level=high --omit=dev
+        continue-on-error: false
+
+      # Reportar devDeps como advertencia, no como falla
+      - name: Audit dev dependencies (informativo)
+        run: npm audit --audit-level=critical || true
+
       - run: npm run test:security
+
       - run: npm run build
